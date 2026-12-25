@@ -1,8 +1,32 @@
 # Dataset preparation
 
-Datasets are obtained separately under their owners' terms. The optional Ultralytics command below can download ImageNet when explicitly enabled. Use the same prepared dataset for every run in a comparison.
+Datasets are obtained separately under their owners' terms. Use the Hugging Face downloader below, the official archives, or the optional Ultralytics route. Use the same prepared dataset for every run in a comparison.
 
-## ImageNet-1K
+## ImageNet-1K from Hugging Face
+
+The recommended route uses [ILSVRC/imagenet-1k](https://huggingface.co/datasets/ILSVRC/imagenet-1k). The dataset is gated. Sign in on that page, review and accept the ImageNet access terms, then authenticate on the machine that will download it. The terms restrict use to non-commercial research and education.
+
+From the repository root, with the training environment active, run the following.
+
+```bash
+python -m pip install -e ".[hf,data]"
+hf auth login
+hf auth whoami
+python -m ssr.prepare_hf --root /data/imagenet
+python -m ssr.check_data --kind imagenet --root /data/imagenet --count-images
+```
+
+Use a read token authorized for the gated dataset. Keep tokens out of Git and shared logs. An existing `HF_TOKEN` environment variable can also authenticate the downloader.
+
+The command streams the pinned Parquet revision and writes the original encoded images into `train/0000/` through `train/0999/` and `val/0000/` through `val/0999/`. These numeric folders preserve the dataset's class indices, which follow sorted ImageNet synset IDs. Uncommon image formats unsupported by ImageFolder are converted to PNG. The unlabeled test split is excluded.
+
+Plan for about 1.3 million files and at least the space needed for the dataset images, plus filesystem overhead and any Hugging Face cache. The dataset card lists approximately 147 GB of training data and 7 GB of validation data before filesystem overhead. Use a volume with sufficient free space and inodes. The download can take a long time.
+
+The output contains `.ssr-hf-imagenet.json` with the exact dataset revision. If interrupted, rerun the same command. The downloader streams from the beginning and skips existing files with matching sizes. It verifies split counts and class folders on completion. If a file differs in size, inspect it before removing it and retrying. A stale lock after a terminated process must be removed only after confirming no downloader is still running.
+
+To download one split at a time, use `--splits train` or `--splits validation` with the same root. Use `--revision COMMIT` on a new root to select a specific revision. Training requires both splits. The downloader does not write images into Git. Use the same prepared directory for all baseline and SSR runs.
+
+## ImageNet-1K from official archives
 
 1. Visit the [ImageNet download page](https://www.image-net.org/download.php). Sign in or request access as required and review the terms for ILSVRC2012.
 2. Obtain the training images, validation images and classification development kit. Place the official archives together in a fresh directory.

@@ -15,3 +15,7 @@ python -m ssr.preflight --require-l40s
 python -m ssr.gpu_smoke --require-l40s --model t --variant B1 --policy execution
 python -m torch.distributed.run --standalone --nproc_per_node=2 -m ssr.gpu_smoke --require-l40s
 ```
+
+## Hugging Face dataset preparation
+
+The downloader has offline tests for class indexing, encoded image handling, restart behavior and access checks. The full gated ImageNet download requires an authorized Hugging Face account and has not been run in this environment.

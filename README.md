@@ -42,11 +42,16 @@ python -m ssr.preflight --require-l40s --nproc 2
 python -m torch.distributed.run --standalone --nproc_per_node=2 -m ssr.gpu_smoke --require-l40s --variant B3 --policy execution
 ```
 
-3. Obtain ImageNet under its terms and prepare the folder layout. Follow [dataset preparation](docs/datasets.md), then check the data.
+3. Download ImageNet-1K from Hugging Face. First sign in on the [dataset page](https://huggingface.co/datasets/ILSVRC/imagenet-1k) and accept its access terms. Then log in from your training machine.
 
 ```bash
+python -m pip install -e ".[hf,data]"
+hf auth login
+python -m ssr.prepare_hf --root /data/imagenet
 python -m ssr.check_data --kind imagenet --root /data/imagenet --count-images
 ```
+
+The downloader streams the training and validation splits into the folder layout used by all models. Allow substantial disk space for roughly 1.3 million images. Rerun the same command after an interruption to reuse completed files. See [dataset preparation](docs/datasets.md) for access, storage and recovery details.
 
 4. Preview the commands, then start the main comparison. Replace `/data/imagenet` with your data directory.
 

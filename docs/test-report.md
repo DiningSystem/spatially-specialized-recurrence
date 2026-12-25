@@ -40,6 +40,11 @@ Generated with `python -m ssr.test_report`.
 | `tests.test_models::test_cpu_ddp` | skipped — Installed Gloo cannot initialize on this host: makeDeviceForHostname(): unsupported gloo device |
 | `tests.test_models::test_flop_count_same_for_static_specialization` | passed |
 | `tests.test_models::test_upstream_evaluation` | passed |
+| `tests.test_prepare_hf::test_write_and_resume_split` | passed |
+| `tests.test_prepare_hf::test_formats_and_invalid_rows` | passed |
+| `tests.test_prepare_hf::test_cli_download_and_resume_with_mock_hub` | passed |
+| `tests.test_prepare_hf::test_login_required` | passed |
+| `tests.test_prepare_hf::test_hf_iterable_image_feature` | passed |
 | `tests.test_seg_comparison::test_segmentation_uses_same_source_and_decoder` | passed |
 | `tests.test_training::test_upstream_training_conversion_and_resume` | passed |
 | `tests.test_workflow::test_cuda_preflight` | passed |
