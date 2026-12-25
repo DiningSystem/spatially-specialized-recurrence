@@ -1,0 +1,138 @@
+{
+  "configuration": {
+    "arr1": [
+      3,
+      3,
+      3,
+      1
+    ],
+    "arr2": [
+      6,
+      6,
+      6,
+      6
+    ],
+    "kernel": 7,
+    "width": "tiny",
+    "classes": 1000,
+    "stages": [
+      3,
+      4
+    ],
+    "policy": "block"
+  },
+  "variants": {
+    "B0": {
+      "total": 11870824,
+      "trainable": 11870824,
+      "baseline": 11870824,
+      "depthwise": 139200,
+      "additional_depthwise": 0,
+      "modulation": 0,
+      "increase": 0,
+      "increase_percent": 0.0,
+      "pointwise_pairs_by_stage": [
+        3,
+        3,
+        3,
+        1
+      ]
+    },
+    "B1": {
+      "total": 11870824,
+      "trainable": 11870824,
+      "baseline": 11870824,
+      "depthwise": 139200,
+      "additional_depthwise": 0,
+      "modulation": 0,
+      "increase": 0,
+      "increase_percent": 0.0,
+      "pointwise_pairs_by_stage": [
+        3,
+        3,
+        3,
+        1
+      ]
+    },
+    "B2": {
+      "total": 12649288,
+      "trainable": 12649288,
+      "baseline": 11870824,
+      "depthwise": 139200,
+      "additional_depthwise": 0,
+      "modulation": 778464,
+      "increase": 778464,
+      "increase_percent": 6.557792449791186,
+      "pointwise_pairs_by_stage": [
+        3,
+        3,
+        3,
+        1
+      ]
+    },
+    "B3": {
+      "total": 12649288,
+      "trainable": 12649288,
+      "baseline": 11870824,
+      "depthwise": 139200,
+      "additional_depthwise": 0,
+      "modulation": 778464,
+      "increase": 778464,
+      "increase_percent": 6.557792449791186,
+      "pointwise_pairs_by_stage": [
+        3,
+        3,
+        3,
+        1
+      ]
+    },
+    "B4": {
+      "total": 59592904,
+      "trainable": 59592904,
+      "baseline": 11870824,
+      "depthwise": 835200,
+      "additional_depthwise": 696000,
+      "modulation": 0,
+      "increase": 47722080,
+      "increase_percent": 402.0115200090575,
+      "pointwise_pairs_by_stage": [
+        18,
+        18,
+        18,
+        6
+      ]
+    },
+    "B1_execution": {
+      "total": 12350824,
+      "trainable": 12350824,
+      "baseline": 11870824,
+      "depthwise": 619200,
+      "additional_depthwise": 480000,
+      "modulation": 0,
+      "increase": 480000,
+      "increase_percent": 4.0435272227100665,
+      "pointwise_pairs_by_stage": [
+        3,
+        3,
+        3,
+        1
+      ]
+    },
+    "B3_execution": {
+      "total": 13129288,
+      "trainable": 13129288,
+      "baseline": 11870824,
+      "depthwise": 619200,
+      "additional_depthwise": 480000,
+      "modulation": 778464,
+      "increase": 1258464,
+      "increase_percent": 10.601319672501251,
+      "pointwise_pairs_by_stage": [
+        3,
+        3,
+        3,
+        1
+      ]
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "base": {
+    "arr1": [3, 3, 3, 1],
+    "arr2": [6, 6, 6, 6],
+    "conv_model": "t",
+    "kernel": 7,
+    "variant": "B1",
+    "stages": [3, 4],
+    "policy": "block",
+    "reduction": 4
+  },
+  "protocols": {
+    "scratch": {"epochs": 300, "warmup": 20},
+    "finetune": {"epochs": 30, "warmup": 5}
+  },
+  "experiments": {
+    "main_b0": {"group": "main", "variant": "B0"},
+    "main_b1": {"group": "main", "variant": "B1"},
+    "main_b1_execution": {"group": "main", "variant": "B1", "policy": "execution"},
+    "main_b2": {"group": "main", "variant": "B2"},
+    "main_b3": {"group": "main", "variant": "B3"},
+    "main_b3_execution": {"group": "main", "variant": "B3", "policy": "execution"},
+    "main_b4": {"group": "main", "variant": "B4"},
+    "ops_shared": {"group": "operators", "policy": "shared"},
+    "ops_block": {"group": "operators", "policy": "block"},
+    "ops_repetition": {"group": "operators", "policy": "repetition"},
+    "ops_execution": {"group": "operators", "policy": "execution"},
+    "stage1": {"group": "stages", "stages": [1]},
+    "stage2": {"group": "stages", "stages": [2]},
+    "stage3": {"group": "stages", "stages": [3]},
+    "stage4": {"group": "stages", "stages": [4]},
+    "stage34": {"group": "stages", "stages": [3, 4]},
+    "stage_all": {"group": "stages", "stages": [1, 2, 3, 4]},
+    "stage1_execution": {"group": "stages_execution", "stages": [1], "policy": "execution"},
+    "stage2_execution": {"group": "stages_execution", "stages": [2], "policy": "execution"},
+    "stage3_execution": {"group": "stages_execution", "stages": [3], "policy": "execution"},
+    "stage4_execution": {"group": "stages_execution", "stages": [4], "policy": "execution"},
+    "stage34_execution": {"group": "stages_execution", "stages": [3, 4], "policy": "execution"},
+    "stage_all_execution": {"group": "stages_execution", "stages": [1, 2, 3, 4], "policy": "execution"},
+    "kernel3": {"group": "kernels", "kernel": 3},
+    "kernel5": {"group": "kernels", "kernel": 5},
+    "kernel7": {"group": "kernels", "kernel": 7},
+    "modulation": {"group": "modulation", "variant": "B2"},
+    "combined": {"group": "modulation", "variant": "B3"},
+    "parameter_control": {"group": "matched", "variant": "B0", "match": "parameters", "match_policy": "execution"},
+    "compute_control": {"group": "matched", "variant": "B0", "match": "macs", "match_policy": "execution"}
+  }
+}

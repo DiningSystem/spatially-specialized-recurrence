@@ -1,0 +1,14 @@
+# Verification and hardware limitations
+
+The [test report](test-report.md) lists the exact test cases and outcomes. Synthetic CPU tests cover FP32 equivalence, parameter identity, independent kernels, gradients, activation checkpointing, optimizer and EMA state, CPU bfloat16 autocast, FLOP counting, upstream evaluation, analysis, segmentation shapes and a synthetic upstream training/conversion/resume cycle.
+
+The FP32 fixture used an Atto-width model, 64-pixel inputs and converted baseline weights. B0 through B4 each reported maximum absolute and relative output errors of zero. This is a fixture result, and numerical equivalence should be checked on the intended checkpoint and hardware.
+
+The Windows PyTorch build could not initialize Gloo and the CPU DDP test was skipped. Run it on a Linux host with a working Gloo backend. CUDA, NCCL multi-GPU execution, GPU AMP, Slurm, full ImageNet training and full ADE20K training remain unverified in this environment.
+
+GPU smoke commands require a CUDA-enabled PyTorch build.
+
+```bash
+python -m ssr.gpu_smoke
+python -m torch.distributed.run --standalone --nproc_per_node=2 -m ssr.gpu_smoke
+```
