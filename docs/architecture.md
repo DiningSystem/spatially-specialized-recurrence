@@ -13,3 +13,7 @@ The SSR stage uses immutable operator ID tables derived from the execution group
 The converter maps every target tensor to a baseline tensor and leaves new modulation layers at identity initialization. For policies that merge unequal source kernels, conversion rejects the request by default. Explicit lossy conversion selects the first encountered source kernel. The FP32 equivalence tests use absolute tolerance 1e-6 and relative tolerance 1e-5. Relative error reporting divides by the baseline magnitude clamped at 1e-8.
 
 The upstream root has no license file at this commit. No blanket license is asserted here. The upstream citation and source link are retained.
+
+## FCMAE initialization
+
+The FCMAE protocol maps a timm ConvNeXt V2 encoder to the local B0 model, then copies its weights into each SSR variant. The classifier is freshly initialized from the run seed. New modulation starts at the identity. Policies that merge distinct pretrained spatial kernels require explicit lossy initialization consent. The native Atto, Nano and Tiny depths are preserved. Layer-wise learning rates follow the original distinct block for every copied operator.

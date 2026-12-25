@@ -12,7 +12,7 @@ The requested B1 `block` policy is the primary specified configuration. Upstream
 
 The L40S profile checks the GPU model and native BF16 support, defaults to a per-GPU batch of 32, and keeps the effective batch at 4096 through gradient accumulation. The batch default is a starting point. Memory use depends on the model and available GPU memory. Use the same settings for every model in a comparison.
 
-1. Clone the private repository with your GitHub account and enter it.
+1. Clone the repository and enter it.
 
 ```bash
 git clone https://github.com/DiningSystem/spatially-specialized-recurrence.git
@@ -86,7 +86,7 @@ Use separate output roots when running both presets, such as `--output outputs_u
 
 Keep ARR1, ARR2, kernel, stage selection, data split and preprocessing, optimizer, schedule, augmentation, EMA, precision, effective batch, microbatch, world size and seed list fixed for the primary study. The common recipe is in [experiments.json](configs/experiments.json). The launcher records its command, configuration and hardware in each `plan.json`. The trainer records the resolved settings in `config.json`. Check these files when reviewing a run.
 
-The main group includes B0, B1 block, B1 execution, B2, B3 block, B3 execution and B4. Parameter and MAC controls intentionally vary architecture and record the achieved mismatch. Fine-tuning uses a separate 30-epoch protocol and requires a trusted B0 checkpoint with matching architecture and kernel. The launcher hashes the source checkpoint to verify common initialization within a seed.
+The main group includes B0, B1 block, B1 execution, B2, B3 block, B3 execution and B4. Parameter and MAC controls intentionally vary architecture and record the achieved mismatch. Compare all variants within one protocol, scale and repetition schedule. The audit checks the recorded settings and, for pretrained runs, the source checkpoint hash.
 
 ```bash
 python -m ssr.run --protocol finetune --data /data/imagenet --hardware-profile l40s --preset upstream --experiment main --baseline /checkpoints/baseline.pt --output outputs_finetune
@@ -95,6 +95,38 @@ python -m ssr.collect outputs_finetune --output reports_finetune
 ```
 
 Use `--baseline '/checkpoints/seed{seed}/baseline.pt'` for seed-specific starting checkpoints. Shared and repetition policies can merge unequal kernels. Conversion rejects this by default. Use `--allow-lossy-init` only for a separately documented experiment. Kernel and matched controls may need different baseline checkpoints.
+
+## FCMAE pretrained comparisons
+
+The [paper](https://arxiv.org/html/2612.37755) fine-tunes ConvNeXt V2 FCMAE encoders on ImageNet-1K. Its Appendix B gives separate recipes for Atto, Nano and Tiny. Use the new `fcmae` protocol to initialize every model from the same encoder, with a fresh seeded classifier and the same training loop. The existing `finetune` protocol above is a separate supervised B0 warm-start experiment.
+
+Download one encoder for the chosen scale. This command contacts the timm model host and may require network access. Review the model card and its terms first. Keep the file outside Git.
+
+```bash
+python -m ssr.fetch_fcmae --scale tiny --output /checkpoints/convnextv2_tiny_fcmae.pt
+python -m ssr.run --protocol fcmae --fcmae-scale tiny --fcmae-repeats late --fcmae-weights /checkpoints/convnextv2_tiny_fcmae.pt --data /data/imagenet --hardware-profile l40s --experiment main --output outputs_fcmae_tiny_late --dry-run
+python -m ssr.run --protocol fcmae --fcmae-scale tiny --fcmae-repeats late --fcmae-weights /checkpoints/convnextv2_tiny_fcmae.pt --data /data/imagenet --hardware-profile l40s --experiment main --output outputs_fcmae_tiny_late
+python -m ssr.audit outputs_fcmae_tiny_late --protocol fcmae
+python -m ssr.collect outputs_fcmae_tiny_late --output reports_fcmae_tiny_late
+```
+
+The defaults are three seeds and an effective batch of 1024. Add `--final` for five seeds. Use the same GPU count, per-GPU batch, precision and data directory for every variant. If memory is tight, use `--batch 16` or `--checkpoint-blocks` for the entire cohort. The launcher records the encoder SHA-256 and all resolved settings. FCMAE uses native kernel 7 and scale-specific block depths. Kernel and budget-matching ablations that change these are rejected.
+
+Choose `--fcmae-scale atto|nano|tiny` and `--fcmae-repeats none|late|uniform`. These repeat schedules are `1,1,1,1`, `1,1,2,2` and `2,2,2,2`. To reproduce the paper's uniform setting, select `uniform` for the entire comparison. For a standard non-looped reference, run B0 with `none` in a separate output directory and identify the repetition difference in the report.
+
+```bash
+python -m ssr.run --protocol fcmae --fcmae-scale tiny --fcmae-repeats none --fcmae-weights /checkpoints/convnextv2_tiny_fcmae.pt --data /data/imagenet --hardware-profile l40s --experiment main_b0 --output outputs_fcmae_tiny_standard
+```
+
+| Scale | Epochs | Warmup | Peak LR at batch 1024 | Weight decay | Mixup / CutMix | DropPath |
+|---|---:|---:|---:|---:|---|---:|
+| Atto | 600 | 0 | 0.0008 | 0.3 | 0 / 0 | 0.1 |
+| Nano | 600 | 0 | 0.0008 | 0.3 | 0.5 / 0.5 | 0.1 |
+| Tiny | 300 | 40 | 0.0032 | 0.05 | 0.8 / 1.0 | 0.2 |
+
+All use AdamW, layer decay 0.9, cosine scheduling and EMA 0.9999. Atto and Nano use label smoothing 0.2, Tiny 0.1. The collector reports EMA top-1 for FCMAE and raw top-1 for scratch. It selects the best validation epoch for each seed, so disclose that selection when reporting results. See [dataset and weight setup](docs/datasets.md) and [experiment design](docs/experiments.md).
+
+Resume using the same protocol, scale, repeats and settings with `--resume`. The original encoder file is not needed for resume. Use a separate output root for each scale and repeat schedule.
 
 ## Ablations and resume
 
@@ -120,10 +152,19 @@ python -m ssr.describe --variant B1 --policy execution
 python -m ssr.analyze --checkpoint /checkpoints/best.pt --val /data/imagenet/val --device cuda --images 32 --output outputs/analysis --erf
 python -m ssr.systems --checkpoint /checkpoints/best.pt --device cuda --precision bfloat16 --batches 1,32 --warmup 10 --repeats 30 --output outputs/systems.json
 python -m ssr.check_data --kind ade20k --root /data/ADEChallengeData2016
-python -m ssr.segmentation --checkpoint /checkpoints/best.pt --data /data/ADEChallengeData2016 --output outputs/ade_b1 --device cuda --epochs 40 --seed 0
 ```
 
-For ADE20K, use the same decoder, seed, image size and budget for each encoder. See [analysis methods](docs/analysis.md) and [experiment design](docs/experiments.md).
+ADE20K is an optional extension. The paper does not report ADE20K experiments. To compare encoders, give every run the same B0 checkpoint and use the same decoder, seed, data, image size, batch, learning rate and epoch budget. The command converts the encoder for each variant and seeds the decoder identically.
+
+```bash
+B0_CHECKPOINT=$(find outputs_fcmae_tiny_late/fcmae/main_b0/seed0 -name checkpoint_best.pt -print -quit)
+test -f "$B0_CHECKPOINT" || { echo "B0 checkpoint not found"; exit 1; }
+for variant in B0 B1 B2 B3 B4; do
+  python -m ssr.segmentation --checkpoint "$B0_CHECKPOINT" --ema --variant "$variant" --policy execution --data /data/ADEChallengeData2016 --output "outputs/ade_$variant" --device cuda --epochs 40 --seed 0
+done
+```
+
+For a scratch-trained B0, omit `--ema` to follow the paper's raw-weight reporting convention. See [analysis methods](docs/analysis.md) and [experiment design](docs/experiments.md).
 
 ## Slurm
 

@@ -30,16 +30,19 @@ def main():
                         help="upstream preserves the pinned launcher architecture, including kernel 3")
     parser.add_argument("--hardware-profile", choices=["generic", "l40s"], default="generic")
     parser.add_argument("--experiment", action="append", default=[], help="Name, group, or all; repeatable")
-    parser.add_argument("--protocol", choices=["scratch", "finetune"], required=True)
+    parser.add_argument("--protocol", choices=["scratch", "finetune", "fcmae"], required=True)
     parser.add_argument("--data", required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "outputs")
     parser.add_argument("--seeds", default="0,1,2")
     parser.add_argument("--final", action="store_true", help="Use five seeds 0..4")
     parser.add_argument("--baseline", help="Trusted baseline path, optionally with {experiment}, {seed}, {kernel}")
+    parser.add_argument("--fcmae-scale", choices=["atto", "nano", "tiny"], default=None)
+    parser.add_argument("--fcmae-repeats", choices=["none", "late", "uniform"], default=None)
+    parser.add_argument("--fcmae-weights", help="Trusted timm FCMAE encoder or exported bundle")
     parser.add_argument("--allow-lossy-init", action="store_true")
     parser.add_argument("--nproc", type=int, default=1)
     parser.add_argument("--batch", type=int, default=None, help="Per-process batch size, default 32 on L40S or 128 otherwise")
-    parser.add_argument("--global-batch", type=int, default=4096)
+    parser.add_argument("--global-batch", type=int, default=None)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--size", type=int, default=224)
@@ -49,6 +52,18 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--resume", action="store_true", help="Resume each selected run from its latest checkpoint")
     args = parser.parse_args()
+    from .fcmae import SCALES, REPEATS
+    if args.protocol != "fcmae" and any((args.fcmae_scale, args.fcmae_repeats, args.fcmae_weights)):
+        parser.error("FCMAE options require --protocol fcmae")
+    if args.protocol == "fcmae":
+        if args.preset != "research":
+            parser.error("FCMAE uses native pretrained architecture. Do not select --preset upstream.")
+        if not args.fcmae_weights and not args.resume:
+            parser.error("fcmae requires --fcmae-weights")
+        args.fcmae_scale = args.fcmae_scale or "tiny"
+        args.fcmae_repeats = args.fcmae_repeats or "late"
+    if args.global_batch is None:
+        args.global_batch = 1024 if args.protocol == "fcmae" else 4096
     if args.batch is None:
         args.batch = 32 if args.hardware_profile == "l40s" else 128
     if args.resume and args.smoke:
@@ -59,8 +74,8 @@ def main():
         parser.error("Use --precision fp32 for CPU training")
     if args.protocol == "finetune" and not args.baseline and not args.resume:
         parser.error("finetune requires --baseline")
-    if args.protocol == "scratch" and args.baseline:
-        parser.error("scratch cannot use --baseline")
+    if args.protocol != "finetune" and args.baseline:
+        parser.error("--baseline is only for supervised finetune")
     if min(args.nproc, args.batch, args.global_batch) < 1 or args.global_batch % (args.nproc * args.batch):
         parser.error("global batch must be divisible by nproc * batch")
     config = json.loads(args.config.read_text())
@@ -76,8 +91,19 @@ def main():
     if set(selected) - known:
         parser.error(f"Unknown selection {set(selected) - known}")
     seeds = list(range(5)) if args.final else list(map(int, args.seeds.split(",")))
-    protocol = config["protocols"][args.protocol]
+    protocol = config["protocols"].get(args.protocol)
     training = config["training"]
+    if args.protocol == "fcmae":
+        scale = SCALES[args.fcmae_scale]
+        config["base"] |= {"arr1": list(scale["depths"]), "arr2": list(REPEATS[args.fcmae_repeats]),
+                           "conv_model": scale["model"], "kernel": 7}
+        protocol = {"epochs": scale["epochs"], "warmup": scale["warmup"]}
+        training = training | {k: scale[k] for k in ("base_lr", "weight_decay", "drop_path_rate",
+                                                     "mixup", "cutmix", "smoothing")}
+        training["reference_batch_size"] = 256
+        if any(config["base"].get("kernel") != (config["base"] | experiments[n])["kernel"]
+               or "match" in experiments[n] for n in names):
+            parser.error("FCMAE requires kernel 7 and fixed native depths. Select compatible experiments.")
     hardware = None
     if args.hardware_profile == "l40s" and not args.dry_run:
         hardware = inspect_cuda(args.nproc, args.precision, require_l40s=True)
@@ -116,6 +142,8 @@ def main():
                         "--no-amp" if args.precision == "fp32" else "--amp"]
             for key, value in training.items():
                 command += ["--" + key.replace("_", "-"), str(value)]
+            if args.protocol == "fcmae":
+                command += ["--fcmae-scale", args.fcmae_scale, "--layer-decay", "0.9"]
             if args.checkpoint_blocks:
                 command += ["--checkpoint-blocks"]
             exact = (args.protocol == "scratch" and args.size == 224 and args.global_batch == 4096
@@ -127,7 +155,17 @@ def main():
                          "checkpoint_blocks": args.checkpoint_blocks,
                          "allow_lossy_init": args.allow_lossy_init, "smoke": args.smoke,
                          "data": str(Path(args.data).resolve())}
+            if args.protocol == "fcmae":
+                signature["fcmae_scale"] = args.fcmae_scale
+                signature["fcmae_repeats"] = args.fcmae_repeats
             init_sha256 = None
+            if args.protocol == "fcmae" and not args.resume:
+                weights = str(Path(args.fcmae_weights).resolve())
+                command += ["--init-fcmae", weights]
+                if not args.dry_run:
+                    if weights not in digests:
+                        digests[weights] = file_digest(weights)
+                    init_sha256 = digests[weights]
             if args.protocol == "finetune" and not args.resume:
                 baseline = args.baseline.format(experiment=name, seed=seed, kernel=item["kernel"])
                 command += ["--init-baseline", baseline]

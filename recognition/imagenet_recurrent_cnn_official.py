@@ -120,7 +120,7 @@ RESUME_ARGUMENT_KEYS = (
     "amp",
     "amp_dtype",
     "strict_official_recipe",
-    "ssr_variant", "ssr_stages", "ssr_policy", "ssr_reduction", "checkpoint_blocks",
+    "ssr_variant", "ssr_stages", "ssr_policy", "ssr_reduction", "checkpoint_blocks", "layer_decay",
 )
 
 _STOP_REQUESTED = False
@@ -158,9 +158,9 @@ def parse_args(argv: Optional[list[str]] = None):
     parser.add_argument(
         "--conv-model",
         type=str.lower,
-        choices=("t", "a"),
+        choices=("t", "a", "n"),
         default="t",
-        help="ConvNeXt channel-width preset: Tiny (t) or V2 Atto (a)",
+        help="ConvNeXt channel-width preset: Tiny (t), V2 Atto (a) or V2 Nano (n)",
     )
     parser.add_argument("--kernel-size", type=int, default=7)
     parser.add_argument("--ssr-variant", choices=("B0", "B1", "B2", "B3", "B4"), default="B0")
@@ -170,6 +170,9 @@ def parse_args(argv: Optional[list[str]] = None):
     parser.add_argument("--checkpoint-blocks", action="store_true")
     parser.add_argument("--init-weights", default="", help="SSR warm-start bundle; resets optimizer and schedule")
     parser.add_argument("--init-baseline", default="", help="Trusted upstream checkpoint for warm-start conversion")
+    parser.add_argument("--init-fcmae", default="", help="Trusted timm-format FCMAE encoder")
+    parser.add_argument("--fcmae-scale", choices=("atto", "nano", "tiny"), default="")
+    parser.add_argument("--layer-decay", type=float, default=1.0)
     parser.add_argument("--allow-lossy-init", action="store_true", help="Permit merging unequal spatial kernels")
     parser.add_argument("--init-use-ema", action="store_true", help="Initialize from EMA weights in the bundle")
     parser.add_argument("--drop-path-rate", type=float, default=OFFICIAL_RECIPE["drop_path_rate"])
@@ -286,6 +289,7 @@ def _restore_resume_arguments(args, checkpoint: dict[str, Any]) -> None:
     saved.setdefault("conv_model", "t")
     saved.setdefault("kernel_size", 7)
     saved.setdefault("midloop", 0)
+    saved.setdefault("layer_decay", 1.0)
     for key, default in {"ssr_variant": "B0", "ssr_stages": "3,4", "ssr_policy": "block",
                          "ssr_reduction": 4, "checkpoint_blocks": False}.items():
         saved.setdefault(key, default)
@@ -482,6 +486,11 @@ def create_train_criterion(args) -> nn.Module:
 
 
 def create_optimizer(args, model: nn.Module):
+    if args.layer_decay != 1.0:
+        from ssr.fcmae import layer_groups
+        return torch.optim.AdamW(layer_groups(model, args.weight_decay, args.layer_decay),
+                                 lr=scaled_peak_lr(args), betas=(0.9, 0.999), eps=1e-8,
+                                 weight_decay=0.0)
     return create_optimizer_v2(
         model,
         opt="adamw",
@@ -777,7 +786,11 @@ def build_config(
     val_size: int,
     updates_per_epoch: int,
 ) -> dict[str, Any]:
-    mismatches = official_recipe_mismatches(args)
+    if args.fcmae_scale:
+        from ssr.fcmae import recipe_mismatches
+        mismatches = recipe_mismatches(args)
+    else:
+        mismatches = official_recipe_mismatches(args)
     paper_model_exact = (
         args.ssr_variant == "B0"
         and not args.checkpoint_blocks
@@ -794,7 +807,7 @@ def build_config(
             args.convnext_version,
             conv_model=model.conv_model,
         ),
-        "recipe": RECIPE_NAME,
+        "recipe": f"convnextv2-fcmae-{args.fcmae_scale}" if args.fcmae_scale else RECIPE_NAME,
         "training_recipe_exact": not mismatches and not args.smoke,
         "training_recipe_mismatches": mismatches,
         "paper_model_exact": paper_model_exact,
@@ -825,7 +838,7 @@ def build_config(
             "updates_per_epoch": updates_per_epoch,
             "total_updates": args.epochs * updates_per_epoch,
             "gradient_clip": None,
-            "layerwise_lr_decay": None,
+            "layerwise_lr_decay": args.layer_decay if args.layer_decay != 1.0 else None,
             "mixup_prob": 1.0,
             "mixup_switch_prob": 0.5,
             "mixup_mode": "batch",
@@ -834,6 +847,9 @@ def build_config(
             "train_interpolation": "bicubic",
             "validation_crop_pct": 0.875,
         },
+        "initialization": {"kind": "fcmae", "scale": args.fcmae_scale,
+                           "sha256": getattr(args, "fcmae_sha256", None)}
+                          if args.fcmae_scale else {"kind": "supervised-warmstart" if args.init_baseline or args.init_weights else "random"},
         "dataset": {
             "num_classes": num_classes,
             "train_size": train_size,
@@ -981,9 +997,15 @@ def run(args) -> None:
         torch.backends.cudnn.allow_tf32 = True
         torch.backends.cudnn.benchmark = True
 
-    if args.init_weights and args.init_baseline:
+    if sum(bool(x) for x in (args.init_weights, args.init_baseline, args.init_fcmae)) > 1:
         raise ValueError("Choose one initialization source")
-    if args.resume and (args.smoke or args.init_weights or args.init_baseline):
+    if args.fcmae_scale and not (args.init_fcmae or args.resume):
+        raise ValueError("--fcmae-scale requires --init-fcmae or --resume")
+    if args.init_fcmae and (not args.fcmae_scale or args.layer_decay == 1.0):
+        raise ValueError("FCMAE requires --fcmae-scale and layer decay")
+    if not 0 < args.layer_decay <= 1:
+        raise ValueError("layer decay must be in (0, 1]")
+    if args.resume and (args.smoke or args.init_weights or args.init_baseline or args.init_fcmae):
         raise ValueError("--resume cannot be combined with --smoke or --init-weights")
     resume_checkpoint = _load_checkpoint(args.resume) if args.resume else None
     if resume_checkpoint is not None:
@@ -1081,7 +1103,11 @@ def run(args) -> None:
         midloop=args.midloop,
         kernel_size=args.kernel_size,
     ).to(args.device)
-    if args.init_weights or args.init_baseline:
+    if args.init_fcmae:
+        from ssr.fcmae import initialize_fcmae, file_sha256
+        initialize_fcmae(model, args.init_fcmae, args.fcmae_scale, args.seed, args.allow_lossy_init)
+        args.fcmae_sha256 = file_sha256(args.init_fcmae)
+    elif args.init_weights or args.init_baseline:
         from ssr.checkpoints import convert_checkpoint
         if args.init_baseline:
             baseline = _load_checkpoint(args.init_baseline)
@@ -1098,6 +1124,14 @@ def run(args) -> None:
         model.load_state_dict(bundle["model_ema" if args.init_use_ema else "model"], strict=True)
     elif args.init_use_ema:
         raise ValueError("--init-use-ema requires an initialization source")
+    if args.init_fcmae:
+        # Model construction can consume different amounts of randomness across variants.
+        random_seed(args.seed, args.rank)
+    if resume_checkpoint is not None:
+        saved_init = resume_checkpoint.get("config", {}).get("initialization", {})
+        if saved_init.get("kind") == "fcmae":
+            args.fcmae_scale = saved_init["scale"]
+            args.fcmae_sha256 = saved_init.get("sha256")
     config = build_config(args, model, num_classes, train_size, val_size, updates_per_epoch)
 
     if args.resume:

@@ -4,6 +4,8 @@ The [test report](test-report.md) lists the exact test cases and outcomes. Synth
 
 The FP32 fixture used an Atto-width model, 64-pixel inputs and converted baseline weights. B0 through B4 each reported maximum absolute and relative output errors of zero. This is a fixture result, and numerical equivalence should be checked on the intended checkpoint and hardware.
 
+Additional synthetic tests compare the mapped Atto encoder against timm, verify equivalent initial outputs for B0–B4, check layer-decay parameter groups, and exercise the FCMAE launcher and shared ADE20K decoder initialization. These tests use randomly initialized timm weights and small synthetic datasets. The timm Atto, Nano and Tiny FCMAE encoders were also downloaded and checked on CPU. For 64-pixel inputs, the maximum absolute encoder differences from timm were 2.87e-6, 2.03e-6 and 0 respectively. The initialized B1–B4 outputs matched B0 with maximum absolute error 0 for the tested late-repeat schedule. Use `python -m ssr.verify_fcmae` to repeat the checks. Full training remains unverified here.
+
 The Windows PyTorch build could not initialize Gloo and the CPU DDP test was skipped. Run it on a Linux host with a working Gloo backend. The L40S profile and CUDA smoke commands are provided, but L40S execution, NCCL multi-GPU execution, GPU AMP, Slurm, full ImageNet training and full ADE20K training remain unverified in this environment.
 
 GPU smoke commands require a CUDA-enabled PyTorch build.

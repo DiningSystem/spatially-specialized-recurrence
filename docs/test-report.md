@@ -9,6 +9,12 @@ Generated with `python -m ssr.test_report`.
 | `tests.test_analysis::test_update_analysis_and_fields` | passed |
 | `tests.test_analysis::test_systems_and_matching` | passed |
 | `tests.test_analysis::test_ade_decoder_and_metrics` | passed |
+| `tests.test_fcmae::test_timm_encoder_equivalence` | passed |
+| `tests.test_fcmae::test_fcmae_common_initialization_and_layers` | passed |
+| `tests.test_fcmae::test_fcmae_dry_run_and_smoke` | passed |
+| `tests.test_fcmae::test_native_scale_mapping[nano]` | passed |
+| `tests.test_fcmae::test_native_scale_mapping[tiny]` | passed |
+| `tests.test_fcmae::test_fcmae_checkpoint_resume` | passed |
 | `tests.test_models::test_baseline_equivalence_and_shapes[B0]` | passed |
 | `tests.test_models::test_baseline_equivalence_and_shapes[B1]` | passed |
 | `tests.test_models::test_baseline_equivalence_and_shapes[B2]` | passed |
@@ -34,6 +40,7 @@ Generated with `python -m ssr.test_report`.
 | `tests.test_models::test_cpu_ddp` | skipped — Installed Gloo cannot initialize on this host: makeDeviceForHostname(): unsupported gloo device |
 | `tests.test_models::test_flop_count_same_for_static_specialization` | passed |
 | `tests.test_models::test_upstream_evaluation` | passed |
+| `tests.test_seg_comparison::test_segmentation_uses_same_source_and_decoder` | passed |
 | `tests.test_training::test_upstream_training_conversion_and_resume` | passed |
 | `tests.test_workflow::test_cuda_preflight` | passed |
 | `tests.test_workflow::test_prepare_requires_archives_and_preserves_outputs` | passed |

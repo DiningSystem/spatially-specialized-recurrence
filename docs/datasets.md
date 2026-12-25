@@ -1,6 +1,6 @@
 # Dataset preparation
 
-Datasets are obtained separately under their owners' terms. The repository never downloads or commits images. Use the same prepared dataset for every run in a comparison.
+Datasets are obtained separately under their owners' terms. The optional Ultralytics command below can download ImageNet when explicitly enabled. Use the same prepared dataset for every run in a comparison.
 
 ## ImageNet-1K
 
@@ -36,7 +36,35 @@ Already prepared ImageFolder data can be used directly. Keep the class folder na
 
 If extraction is interrupted, preserve the original archives and inspect the partial output. Prepare again in a fresh directory containing the original archives. The parser can take time to verify the large training archive.
 
+## Optional ImageNet download through Ultralytics
+
+[Ultralytics documents](https://docs.ultralytics.com/datasets/classify/imagenet) the ILSVRC-2012 ImageNet-1K layout. Its [download script](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/data/scripts/get_imagenet.sh) downloads and extracts the ImageNet archives and runs a validation sorting script. Review the script and ImageNet access terms first. The download is roughly 144 GB, and extraction needs additional free space. Access may fail if ImageNet restricts the download. The official archive method above remains available.
+
+This route requires Bash, wget and tar. Linux is recommended. Install Ultralytics in a separate environment so it cannot change the training environment's PyTorch version. Run from the repository root with that environment active.
+
+```bash
+python -m venv /tmp/ssr-ultralytics-env
+source /tmp/ssr-ultralytics-env/bin/activate
+python -m pip install ultralytics
+python -m pip show ultralytics
+python -m ssr.prepare_ultralytics --root /data/imagenet --download
+deactivate
+source .venv/bin/activate
+```
+
+The destination must be a new directory named `imagenet`. The command invokes the installed Ultralytics downloader and its external scripts. It refuses to overwrite an existing directory. If a download fails, inspect the partial directory and preserve any archives you need before retrying in a fresh location.
+
+Activate the training environment again and verify the result.
+
+```bash
+python -m ssr.check_data --kind imagenet --root /data/imagenet --count-images
+```
+
+Check for 1,000 matching classes and the official split counts. The downloader can leave a validation archive in the split directory. The trainer reads class subdirectories. Check the label assignments as well as counts, especially after an interrupted download. Use this one prepared directory for B0 and every SSR variant. Training still uses the shared PyTorch trainer.
+
 ## ADE20K semantic segmentation
+
+ADE20K is an optional extension. The [Looped ConvNeXt paper](https://arxiv.org/html/2612.37755) reports ImageNet classification, DINO and class-conditional generation experiments. It does not report ADE20K segmentation.
 
 1. Visit the [MIT ADE20K project](https://ade20k.csail.mit.edu/) and [Scene Parsing Benchmark](https://sceneparsing.csail.mit.edu/). Register or request access as required, and review the dataset terms.
 2. Obtain the Scene Parsing Challenge 2016 archive, commonly named `ADEChallengeData2016.zip`. Extract it so the `images/` and `annotations/` directories sit directly under `ADEChallengeData2016/`.
@@ -58,4 +86,18 @@ The segmentation loader maps labels 1–150 to 0–149 and ignores label 0 and o
 
 ## Pretrained weights
 
-For supervised fine-tuning, provide a trusted B0 checkpoint from this repository's upstream-compatible official trainer. Use the same checkpoint for each model within a seed. The [upstream project](https://github.com/LouisCroix/looped-convnext) links its model collection. Check the checkpoint format and architecture before using any external weights. The SSR converter expects the official trainer's `model`, `config` and optional `model_ema` fields. Raw FCMAE or unrelated checkpoint formats need a separate conversion.
+For the paper-style FCMAE protocol, fetch a pretraining-only timm encoder for the chosen scale. The command contacts the timm model host. Review the model card and its terms before downloading.
+
+```bash
+python -m ssr.fetch_fcmae --scale tiny --output /checkpoints/convnextv2_tiny_fcmae.pt
+```
+
+To check the encoder mapping and initial B0�B4 output equivalence on CPU, run the following command with the same file.
+
+```bash
+python -m ssr.verify_fcmae --scale tiny --weights /checkpoints/convnextv2_tiny_fcmae.pt --repeats late
+```
+
+The supported scales are `atto`, `nano` and `tiny`. The exported bundle records the model ID and timm version. Alternatively, supply a trusted timm-format ConvNeXt V2 FCMAE state dictionary in `.pt` or `.safetensors` format. The loader checks tensor names and shapes. Raw Meta training checkpoints with a different naming scheme require conversion first. Classification heads, when present, are discarded and a new seeded head is initialized.
+
+Use the same encoder file for all models in a cohort. The launcher records its SHA-256. See the [README](../README.md) for complete FCMAE commands. The separate `finetune` protocol accepts a trusted supervised B0 checkpoint from this repository's trainer. It runs a 30-epoch warm-start schedule and is distinct from the paper's FCMAE setting.

@@ -15,6 +15,9 @@ from torchvision.transforms import functional as TF
 from torchvision.transforms import InterpolationMode
 
 from .loading import load_model
+from .checkpoints import convert_state_dict, model_kwargs
+from .fcmae import file_sha256
+from .models import SSRSpec, build_model
 
 
 class ADEImages(Dataset):
@@ -98,6 +101,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--checkpoint", required=True, help="Encoder checkpoint or SSR warm-start bundle")
     p.add_argument("--ema", action="store_true")
+    p.add_argument("--variant", choices=["B0", "B1", "B2", "B3", "B4"],
+                   help="Convert the same B0 checkpoint for a controlled comparison")
+    p.add_argument("--stages", default="3,4")
+    p.add_argument("--policy", choices=["shared", "block", "repetition", "execution"], default="execution")
+    p.add_argument("--reduction", type=int, default=4)
+    p.add_argument("--allow-lossy-init", action="store_true")
     p.add_argument("--data", required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--device", default="cuda")
@@ -113,15 +122,37 @@ def main():
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
-    encoder, _ = load_model(args.checkpoint, ema=args.ema, device=args.device)
-    model = Segmenter(encoder).to(args.device)
+    encoder, checkpoint = load_model(args.checkpoint, ema=args.ema, device="cpu")
+    if args.variant:
+        if encoder.ssr_spec.variant != "B0":
+            raise ValueError("--variant requires a B0 source checkpoint")
+        if args.variant != "B0":
+            arch = checkpoint.get("architecture") or checkpoint["config"]["architecture"]
+            classes = encoder.head.out_features
+            spec = SSRSpec(args.variant, tuple(map(int, args.stages.split(","))), args.policy, args.reduction)
+            target = build_model(arch["arr1"], arch["arr2"], spec=spec, **model_kwargs(arch, classes))
+            convert_state_dict(encoder.state_dict(), target, allow_lossy=args.allow_lossy_init)
+            encoder = target
+    # The decoder must start from identical weights for each encoder variant.
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(args.seed)
+        model = Segmenter(encoder)
+    model = model.to(args.device)
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    generator = torch.Generator().manual_seed(args.seed)
     train = DataLoader(ADEImages(args.data, "training", args.size, True), batch_size=args.batch,
-                       shuffle=True, num_workers=args.workers)
+                       shuffle=True, num_workers=args.workers, generator=generator)
     val = DataLoader(ADEImages(args.data, "validation", args.size), batch_size=args.batch,
                      num_workers=args.workers)
     optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=args.lr, weight_decay=0.05)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
     args.output.mkdir(parents=True)
+    metadata = {**vars(args), "output": str(args.output), "checkpoint_sha256": file_sha256(args.checkpoint),
+                "optimizer": "AdamW", "weight_decay": 0.05, "schedule": "cosine",
+                "decoder": "multiscale-conv-128", "dataset": str(Path(args.data).resolve())}
+    (args.output / "config.json").write_text(json.dumps(metadata, indent=2))
     history = []
     for epoch in range(args.epochs):
         start = time.perf_counter()
@@ -136,7 +167,7 @@ def main():
         history.append({"epoch": epoch + 1, "seconds": time.perf_counter() - start, **metrics})
         (args.output / "metrics.json").write_text(json.dumps(history, indent=2))
         torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
-                    "scheduler": scheduler.state_dict(), "epoch": epoch, "arguments": vars(args)},
+                    "scheduler": scheduler.state_dict(), "epoch": epoch, "arguments": metadata},
                    args.output / "checkpoint.pt")
 
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def collect(root):
-    rows = []
+    rows, signatures, seen = [], {}, set()
     for plan_path in sorted(root.rglob("plan.json")):
         plan = json.loads(plan_path.read_text())
         files = list(plan_path.parent.glob("*/metrics.jsonl"))
@@ -20,8 +20,20 @@ def collect(root):
             continue
         best = max(metrics, key=lambda r: r["ema"]["acc1"])
         config = json.loads((files[0].parent / "config.json").read_text())
+        key = (plan["protocol"], plan["experiment"])
+        run_key = (*key, plan["seed"])
+        if run_key in seen:
+            raise ValueError(f"Duplicate run {run_key}")
+        seen.add(run_key)
+        signature = plan.get("training_signature")
+        if key in signatures and signatures[key] != signature:
+            raise ValueError(f"Mixed training settings for {key}. Collect cohorts separately.")
+        signatures[key] = signature
+        reported_weights = "raw" if plan["protocol"] == "scratch" else "ema"
+        reported = max(metrics, key=lambda r: r[reported_weights]["acc1"])
         rows.append({"protocol": plan["protocol"], "experiment": plan["experiment"], "seed": plan["seed"],
-                     "best_ema_acc1": best["ema"]["acc1"], "best_epoch": best["epoch"] + 1,
+                     "reported_weights": reported_weights, "reported_acc1": reported[reported_weights]["acc1"],
+                     "reported_epoch": reported["epoch"] + 1, "best_ema_acc1": best["ema"]["acc1"], "best_epoch": best["epoch"] + 1,
                      "ema_acc5_at_best": best["ema"]["acc5"],
                      "best_raw_acc1": max(r["raw"]["acc1"] for r in metrics),
                      "epochs_completed": len(metrics), "seconds": sum(r["epoch_sec"] for r in metrics),
@@ -51,13 +63,13 @@ def main():
         groups.setdefault((row["protocol"], row["experiment"]), []).append(row)
     summary = []
     for (protocol, name), group in sorted(groups.items()):
-        values = [r["best_ema_acc1"] for r in group]
+        values = [r["reported_acc1"] for r in group]
         summary.append({"protocol": protocol, "experiment": name, "n": len(values),
                         "mean_acc1": statistics.mean(values),
                         "sd_acc1": statistics.stdev(values) if len(values) > 1 else None,
                         "parameters": group[0]["parameters"]})
     write_csv(args.output / "summary.csv", summary)
-    md = ["| Protocol | Experiment | Seeds | EMA top-1 mean | SD | Parameters |",
+    md = ["| Protocol | Experiment | Seeds | Top-1 mean | SD | Parameters |",
           "|---|---|---:|---:|---:|---:|"]
     tex = [r"\begin{tabular}{llrrrr}", r"\hline",
            r"Protocol & Experiment & $n$ & Top-1 & SD & Parameters \\", r"\hline"]
@@ -76,7 +88,7 @@ def main():
     ax.bar(range(len(summary)), [r["mean_acc1"] for r in summary],
            yerr=[r["sd_acc1"] or 0 for r in summary], capsize=3)
     ax.set_xticks(range(len(summary)), [r["protocol"] + "/" + r["experiment"] for r in summary], rotation=60, ha="right")
-    ax.set_ylabel("Best validation EMA top-1 (%)")
+    ax.set_ylabel("Best validation top-1 (%)")
     fig.tight_layout()
     fig.savefig(args.output / "accuracy.png", dpi=180)
     plt.close(fig)
