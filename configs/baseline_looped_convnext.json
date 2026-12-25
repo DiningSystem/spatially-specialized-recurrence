@@ -1,0 +1,38 @@
+{
+  "upstream_commit": "ea713e58f043c0b5ac30017171861e45ecc1a122",
+  "source": "recognition/script/run_imagenet_recurrent_cnn_official.sh",
+  "architecture": {
+    "arr1": [3, 3, 3, 1],
+    "arr2": [6, 6, 6, 6],
+    "conv_model": "t",
+    "kernel": 3
+  },
+  "training": {
+    "base_lr": 0.004,
+    "reference_batch_size": 4096,
+    "warmup_lr": 0.000001,
+    "min_lr": 0.000001,
+    "weight_decay": 0.05,
+    "mixup": 0.8,
+    "cutmix": 1.0,
+    "smoothing": 0.1,
+    "reprob": 0.25,
+    "aa": "rand-m9-mstd0.5-inc1",
+    "color_jitter": 0.4,
+    "drop_path_rate": 0.1,
+    "ema_decay": 0.9999
+  },
+  "launcher_defaults": {
+    "convnext_version": 2,
+    "midloop": 0,
+    "epochs": 300,
+    "warmup_epochs": 20,
+    "nproc": 4,
+    "batch_per_gpu": 128,
+    "global_batch": 4096,
+    "workers": 8,
+    "precision": "bfloat16",
+    "image_size": 224
+  },
+  "notes": "Pinned upstream launcher defaults use V2, MIDLOOP=0, drop path 0.1, 300 epochs, 20 warmup epochs, global batch 4096 and BF16 AMP. The launcher defaults to kernel 3; the model constructor defaults to 7."
+}

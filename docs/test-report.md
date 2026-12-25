@@ -35,3 +35,9 @@ Generated with `python -m ssr.test_report`.
 | `tests.test_models::test_flop_count_same_for_static_specialization` | passed |
 | `tests.test_models::test_upstream_evaluation` | passed |
 | `tests.test_training::test_upstream_training_conversion_and_resume` | passed |
+| `tests.test_workflow::test_cuda_preflight` | passed |
+| `tests.test_workflow::test_prepare_requires_archives_and_preserves_outputs` | passed |
+| `tests.test_workflow::test_dataset_checks` | passed |
+| `tests.test_workflow::test_upstream_l40s_dry_run` | passed |
+| `tests.test_workflow::test_fairness_audit` | passed |
+| `tests.test_workflow::test_runner_cpu_smoke` | passed |

@@ -13,6 +13,21 @@
     "scratch": {"epochs": 300, "warmup": 20},
     "finetune": {"epochs": 30, "warmup": 5}
   },
+  "training": {
+    "base_lr": 0.004,
+    "reference_batch_size": 4096,
+    "warmup_lr": 0.000001,
+    "min_lr": 0.000001,
+    "weight_decay": 0.05,
+    "mixup": 0.8,
+    "cutmix": 1.0,
+    "smoothing": 0.1,
+    "reprob": 0.25,
+    "aa": "rand-m9-mstd0.5-inc1",
+    "color_jitter": 0.4,
+    "drop_path_rate": 0.1,
+    "ema_decay": 0.9999
+  },
   "experiments": {
     "main_b0": {"group": "main", "variant": "B0"},
     "main_b1": {"group": "main", "variant": "B1"},
@@ -40,6 +55,9 @@
     "kernel3": {"group": "kernels", "kernel": 3},
     "kernel5": {"group": "kernels", "kernel": 5},
     "kernel7": {"group": "kernels", "kernel": 7},
+    "kernel3_execution": {"group": "kernels", "kernel": 3, "policy": "execution"},
+    "kernel5_execution": {"group": "kernels", "kernel": 5, "policy": "execution"},
+    "kernel7_execution": {"group": "kernels", "kernel": 7, "policy": "execution"},
     "modulation": {"group": "modulation", "variant": "B2"},
     "combined": {"group": "modulation", "variant": "B3"},
     "parameter_control": {"group": "matched", "variant": "B0", "match": "parameters", "match_policy": "execution"},

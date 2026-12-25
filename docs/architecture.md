@@ -1,6 +1,8 @@
 # Architecture and provenance
 
-Upstream is [LouisCroix/looped-convnext](https://github.com/LouisCroix/looped-convnext), commit `ea713e58f043c0b5ac30017171861e45ecc1a122`. The local recognition files originate from that revision. `recognition/recurrent_cnn.py` changes only the data-loader import to support package imports. The official trainer adds SSR arguments, model construction and warm-start handling while retaining the original training loop. The upstream loop evaluation script remains available for baseline use.
+Upstream is [LouisCroix/looped-convnext](https://github.com/LouisCroix/looped-convnext), commit `ea713e58f043c0b5ac30017171861e45ecc1a122`. The local recognition files originate from that revision. `recognition/recurrent_cnn.py` changes only the data-loader import to support package imports. The official trainer adds SSR arguments, model construction and warm-start handling while retaining the original training loop. It validates class mappings and initializes EMA after DDP synchronization. The upstream loop evaluation script remains available for baseline use.
+
+The upstream launcher defaults to kernel 3. The upstream model constructor defaults to kernel 7. The [baseline preset](../configs/baseline_looped_convnext.json) preserves the launcher architecture. All variants use the same selected preset and shared training configuration.
 
 ARR1 gives distinct blocks per stage and ARR2 gives stage repetitions. A stage normally applies its entire block sequence on each pass. MIDLOOP changes the execution groups by placing the first and last blocks at the endpoints. The upstream `stage_execution_groups` function defines the actual order. Enabled stages form a contiguous prefix.
 

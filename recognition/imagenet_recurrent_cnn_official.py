@@ -408,6 +408,10 @@ def create_loaders(args):
     )
     full_train = NumericImageFolder(train_dir, transform=train_transform)
     full_val = NumericImageFolder(val_dir, transform=val_transform)
+    if full_train.class_to_idx != full_val.class_to_idx:
+        raise ValueError("Training and validation class mappings differ. Check ImageNet synset folders.")
+    if sorted(full_train.class_to_idx.values()) != list(range(len(full_train.classes))):
+        raise ValueError("Class IDs must be contiguous from zero. Prefer ImageNet WNID folder names.")
     num_classes = max(full_train.class_to_idx.values()) + 1
     train_set = _limited(full_train, args.limit_train)
     val_set = _limited(full_val, args.limit_val)
@@ -971,7 +975,10 @@ def run(args) -> None:
     install_signal_handlers()
     args.device = init_distributed_device(args)
     if args.device.type == "cuda":
+        if args.amp and args.amp_dtype == "bfloat16" and not torch.cuda.is_bf16_supported(including_emulation=False):
+            raise ValueError("Native CUDA BF16 is unavailable. Choose --amp-dtype float16 or --no-amp.")
         torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
         torch.backends.cudnn.benchmark = True
 
     if args.init_weights and args.init_baseline:
@@ -1132,11 +1139,20 @@ def run(args) -> None:
     if dist.is_initialized():
         dist.barrier()
 
+    # DDP broadcasts rank-zero parameters before EMA is copied. Rank-specific
+    # random seeds must not create different initial EMA models on each rank.
+    if args.distributed:
+        model = DDP(
+            model,
+            device_ids=[args.device.index] if args.device.type == "cuda" else None,
+            find_unused_parameters=False,
+        )
+    raw_model = _unwrap(model)
     peak_lr = scaled_peak_lr(args)
-    optimizer = create_optimizer(args, model)
+    optimizer = create_optimizer(args, raw_model)
     scheduler = create_update_scheduler(args, optimizer, updates_per_epoch)
     model_ema = ModelEmaV3(
-        model,
+        raw_model,
         decay=args.ema_decay,
         use_warmup=False,
         foreach=args.device.type == "cuda",
@@ -1150,19 +1166,13 @@ def run(args) -> None:
     if resume_checkpoint is not None:
         start_epoch, num_updates, best_ema_acc1, best_raw_acc1 = restore_training_state(
             resume_checkpoint,
-            model,
+            raw_model,
             model_ema,
             optimizer,
             scheduler,
             loss_scaler,
         )
 
-    if args.distributed:
-        model = DDP(
-            model,
-            device_ids=[args.device.index] if args.device.type == "cuda" else None,
-            find_unused_parameters=False,
-        )
     mixup_fn = create_mixup(args, num_classes)
     criterion = create_train_criterion(args)
     run_handle = init_wandb(args, config, resume_checkpoint)
